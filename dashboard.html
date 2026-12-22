@@ -1,0 +1,158 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ointment | Traffic monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1080px;padding:4vw;background:radial-gradient(ellipse at 25% 0,#221933,transparent 55%),#0d0c13;color:#f4f2ff;font:15px system-ui;min-height:100vh}
+header,section,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #393245;padding-bottom:22px;font-weight:700;letter-spacing:2px}
+svg{width:38px}small,p,th{color:#ada7c0;font-weight:400;letter-spacing:0}
+#live{margin-left:auto;font:13px monospace;letter-spacing:0}
+h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1.5px;margin:40px 0 4px}
+p{font:14px monospace;margin:8px 0 28px}
+article,main{background:#191722;border:1px solid #343041;border-radius:14px}
+article{padding:20px;flex:1;min-width:125px;color:#c5bfd3}
+b{display:block;font:600 34px system-ui;margin-top:8px}
+.ALLOW{color:#91f0b4}.DENY{color:#ff839d}.ERROR{color:#ffc278}#total{color:#bf9aff}
+main{margin-top:24px;overflow:hidden}
+nav{padding:20px}strong{margin-right:auto;font-size:18px}
+input,select{font:14px system-ui;background:#100f17;color:white;padding:10px;border:1px solid #443c55;border-radius:8px;max-width:100%}
+div{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font:14px monospace}
+th,td{padding:15px 20px;border-top:1px solid #302b3c}th{background:#14121c;font:12px system-ui;text-transform:uppercase;letter-spacing:1px}
+td:first-child{color:#aaa4bf}footer{padding:30px;text-align:center;color:#bbb4cd}
+</style>
+<header><svg viewBox="0 0 40 40" fill="none" stroke="#bb91ff" stroke-width="4"><circle cx="20" cy="20" r="16"/><path stroke="#91f0b4" d="M1 20h11l5-8 6 16 5-8h11"/></svg> OINTMENT <small>v0.3.0</small><span id="live">Connecting…</span></header>
+<aside><button>Overview</button><button>Traffic</button><button>Blocklist</button><button>Settings</button></aside><h1>Overview</h1><p id="mode"></p>
+<section id="cards"><article>Requests<b id="total">0</b></article><article>Allowed<b class="ALLOW" id="ALLOW">0</b></article><article>Blocked<b class="DENY" id="DENY">0</b></article><article>Errors<b class="ERROR" id="ERROR">0</b></article></section>
+<main id="traffic"><nav><strong>Request history</strong><input id="query" type="search" aria-label="Search destination" placeholder="Search destination"><select id="filter" aria-label="Decision"><option value="">All decisions</option><option value="ALLOW">Allowed</option><option value="DENY">Blocked</option><option value="ERROR">Errors</option></select><a href="/traffic.csv">Export all CSV</a></nav>
+<div><table><thead><tr><th>Time</th><th>Decision</th><th>Method</th><th>Destination</th><th>Status</th><th>ms</th></tr></thead><tbody></tbody></table></div>
+<footer id="empty">Waiting for proxy traffic…</footer></main>
+<style>
+body{max-width:1370px;padding:32px 4vw 40px max(225px,17vw)}
+aside{position:fixed;left:2vw;top:120px;width:14vw;min-width:170px;display:grid;gap:8px}
+button,a{font:14px system-ui;background:#282234;color:#dbcaff;padding:10px 14px;border:1px solid #443854;border-radius:9px;cursor:pointer;text-decoration:none}
+aside button{text-align:left;padding:14px;background:transparent;border:none}
+button:hover,a:hover,aside .selected{background:#46325f;color:white}
+[hidden]{display:none!important}
+#charts{display:grid;grid-template-columns:3fr 2fr;gap:16px;margin-top:18px}
+#charts article{min-width:0}#bars{height:122px;display:flex;align-items:end;gap:4px}
+#bars i{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(#c39aff,#7147ac)}
+#charts p{font-size:12px;margin:12px 0}#top div,#list div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;overflow-wrap:anywhere}
+tbody tr{cursor:pointer}tbody tr:hover,tr:focus{background:#30273e}
+dialog{background:#1d1929;color:white;border:1px solid #665683;border-radius:16px;max-width:90vw;padding:26px}
+dialog::backdrop{background:#050410be}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:2}
+#pages{justify-content:center}#rules,#settings{line-height:1.8}
+#message{color:#99e8c6}td,th{padding:14px 12px}
+@media(max-width:950px){body{padding:4vw}aside{position:static;display:flex;flex-wrap:wrap;width:auto;margin-top:14px}aside button{padding:9px}#charts{grid-template-columns:1fr}h1{margin-top:24px}}
+</style>
+<section id="charts">
+<article><strong>Requests per minute</strong><p id="peak"></p><div id="bars"></div><p>29 min ago <span style="float:right">Now</span></p></article>
+<article><strong>Top destinations</strong><p>All recorded requests</p><div id="top"></div></article>
+</section>
+<nav id="pages"><button id="prev">Newer</button><span id="number"></span><button id="next">Older</button></nav>
+<article id="rules" hidden><strong>Blocked domains</strong>
+<p>Rules include subdomains and take effect immediately.</p>
+<form><input id="name" required placeholder="example.com" aria-label="Domain" maxlength="254"> <button>Add domain</button></form>
+<span id="message" role="status"></span><div id="list"></div></article>
+<article id="settings" hidden><strong>Dashboard refresh</strong>
+<select id="interval" aria-label="Refresh interval"><option value="1">1 second</option><option value="5">5 seconds</option><option value="15">15 seconds</option></select>
+<p>Saved in this browser.</p><strong>History</strong>
+<p>All-time totals include offline demos. Data stays in traffic.sqlite until you remove it with Ointment stopped.</p>
+<strong>Timing</strong><p>Milliseconds to the proxy decision or upstream response headers. Excludes body transfer.</p></article>
+<dialog><button onclick="this.parentNode.close()">Close</button><h2>Request details</h2><pre></pre></dialog>
+<script>
+const el=id=>document.getElementById(id),one=s=>document.querySelector(s);
+const buttons=[...document.querySelectorAll('aside button')];
+el('traffic').before(el('charts'));
+el('traffic').append(el('pages'));
+let view=0,page=0,version=0,timer;
+const interval=el('interval');
+interval.value=localStorage.getItem('refresh')||'1';
+interval.onchange=()=>{localStorage.setItem('refresh',interval.value);poll()};
+function node(tag,text){const item=document.createElement(tag);item.textContent=text;return item}
+function visit(index){
+ view=index;page=0;
+ buttons.forEach((btn,i)=>btn.classList.toggle('selected',i===view));
+ one('h1').textContent=buttons[index].textContent;
+ el('cards').hidden=el('charts').hidden=view!==0;
+ el('traffic').hidden=view>1;
+ el('rules').hidden=view!==2;
+ el('settings').hidden=view!==3;
+ one('#traffic nav strong').textContent=view?'Traffic history':'Recent requests';
+ el('query').value=el('filter').value='';
+ poll()
+}
+buttons.forEach((btn,i)=>btn.onclick=()=>visit(i));
+function detail(r){
+ one('pre').textContent=['Request #'+r.id,new Date(r.ts*1000).toLocaleString(),r.method+'  '+r.host,r.decision+'  ·  HTTP '+r.status,r.reason,r.ms+' ms to decision or headers'].join('\n');
+ one('dialog').showModal()
+}
+function render(d){
+ el('mode').textContent=d.mode+'  /  All-time totals';
+ let total=0;
+ for(const key of ['ALLOW','DENY','ERROR']){
+  const n=d.counts[key]||0;total+=n;el(key).textContent=n
+ }
+ el('total').textContent=total;
+ const peak=Math.max(...d.series);
+ el('peak').textContent='Last 30 minutes · Peak '+peak+' / min';
+ el('bars').replaceChildren(...d.series.map((n,i)=>{
+  const bar=node('i','');bar.style.height=n?Math.max(4,100*n/peak)+'%':'2px';
+  bar.title=(29-i)+' min ago · '+n;return bar
+ }));
+ el('top').replaceChildren(...d.top.map(([host,n])=>{
+  const line=node('div',host);line.append(node('span',n));return line
+ }));
+ if(!d.top.length)el('top').textContent='Waiting for traffic';
+ const body=one('tbody');
+ const rows=view===0?d.rows.slice(0,6):d.rows;
+ if(body.dataset.key!==JSON.stringify(rows)){
+  body.dataset.key=JSON.stringify(rows);body.replaceChildren();
+  for(const r of rows){
+   const tr=body.insertRow();tr.tabIndex=0;tr.onclick=()=>detail(r);
+   tr.onkeydown=e=>{if(e.key==='Enter')detail(r)};
+   [new Date(r.ts*1000).toLocaleString(),r.decision,r.method,r.host,r.status,r.ms].forEach((v,i)=>{
+    const cell=tr.insertCell();cell.textContent=v;if(i===1)cell.className=r.decision
+   })
+  }
+ }
+ el('empty').hidden=!!rows.length;
+ el('empty').textContent=total?'No matching requests':'Waiting for proxy traffic…';
+ el('pages').hidden=view!==1;
+ el('number').textContent='Page '+(page+1);
+ el('prev').disabled=!page;el('next').disabled=!d.more;
+ if(el('list').dataset.key!==JSON.stringify(d.rules)){
+  el('list').dataset.key=JSON.stringify(d.rules);
+  el('list').replaceChildren(...d.rules.map(name=>{
+   const line=node('div',name),btn=node('button','Remove');
+   btn.onclick=()=>change('remove',name);line.append(btn);return line
+  }))
+ }
+}
+async function change(action,name){
+ try{
+  const res=await fetch('/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,name})});
+  if(!res.ok)throw Error();
+  el('message').textContent='Blocklist saved.';
+  if(action==='add')el('name').value='';
+  poll()
+ }catch{el('message').textContent='Could not save. Use a hostname without a scheme, port or path.'}
+}
+one('form').onsubmit=e=>{e.preventDefault();change('add',el('name').value)};
+el('prev').onclick=()=>{page=Math.max(0,page-1);poll()};
+el('next').onclick=()=>{page++;poll()};
+el('query').oninput=el('filter').onchange=()=>{page=0;poll()};
+async function poll(){
+ clearTimeout(timer);const id=++version;
+ const params=new URLSearchParams({page,q:el('query').value.trim(),decision:el('filter').value});
+ try{
+  const d=await (await fetch('/events?'+params)).json();
+  if(id!==version)return;
+  render(d);el('live').textContent='● Live';el('live').className='ALLOW'
+ }catch{
+  if(id!==version)return;
+  el('live').textContent='● Disconnected';el('live').className='DENY'
+ }
+ timer=setTimeout(poll,1000*Number(interval.value||1))
+}
+visit(0)
+</script></html>
